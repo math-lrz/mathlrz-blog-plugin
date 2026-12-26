@@ -1,9 +1,9 @@
 {
   "id": "mathlrz-blog",
   "name": "我的博客",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "minAppVersion": "1.0.0",
-  "description": "mathlrz 博客写作工作台：纸墨朱印风格，完整增删改查、标签/字数统计、定理块插入、GitHub API 双向同步与插件自更新（桌面端与 iOS 通用）。",
+  "description": "mathlrz 博客写作工作台：纸墨朱印风格，完整增删改查、标签/字数统计、定理块插入、Win/iOS/网页三端同步（含草稿与跨端删除墓碑机制）。",
   "author": "LRZ",
   "authorUrl": "https://math-lrz.github.io",
   "isDesktopOnly": false

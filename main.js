@@ -16,8 +16,10 @@ const {
 } = require("obsidian");
 
 const VIEW_TYPE_BLOG = "mathlrz-blog-manager";
-const PLUGIN_VERSION = "3.3.0";
+const PLUGIN_VERSION = "3.4.0";
 const PLUGIN_DIR = ".obsidian/plugins/mathlrz-blog";
+const TOMBSTONES_PATH = `${PLUGIN_DIR}/tombstones.json`;
+const TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 保留 90 天删除记录
 const PLUGIN_FILES = ["manifest.json", "main.js", "styles.css"];
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // iOS 内存保护阈值 20MB
 
@@ -444,6 +446,62 @@ class GitHubAPI {
     if (res.status === 404) throw new Error(`未找到远程文件（404）`);
     if (res.status === 409) throw new Error("版本冲突，请先点「同步」");
     throw new Error(`GitHub ${res.status}${msg ? ": " + msg : ""}`);
+  }
+
+  async loadTombstones() {
+    const { owner, repo, branch } = this.plugin.settings;
+    try {
+      const data = await this.reqPublicOrAuth(
+        "GET",
+        `/repos/${owner}/${repo}/contents/${encodeGHPath(TOMBSTONES_PATH)}?ref=${encodeURIComponent(branch)}`
+      );
+      let text = "";
+      if (data.content && data.encoding === "base64") {
+        text = decoder.decode(base64ToBytes(data.content));
+      } else if (data.sha) {
+        const blob = await this.reqPublicOrAuth("GET", `/repos/${owner}/${repo}/git/blobs/${data.sha}`);
+        text = decoder.decode(base64ToBytes(blob.content));
+      }
+      const parsed = JSON.parse(text || "{}");
+      return {
+        deleted: parsed && parsed.deleted && typeof parsed.deleted === "object" ? parsed.deleted : {},
+        sha: data.sha || null,
+      };
+    } catch (e) {
+      // 文件尚未创建时返回空记录
+      return { deleted: {}, sha: null };
+    }
+  }
+
+  async saveTombstones(deletedMap, existingSha) {
+    const now = Date.now();
+    const pruned = {};
+    for (const [k, v] of Object.entries(deletedMap || {})) {
+      const at = typeof v === "number" ? v : (v && v.at) || now;
+      if (now - at <= TOMBSTONE_TTL_MS) {
+        pruned[k] = typeof v === "object" && v !== null ? { at, sha: v.sha || "" } : { at, sha: "" };
+      }
+    }
+    const payload = JSON.stringify({ deleted: pruned }, null, 2) + "\n";
+    return this.upload(
+      TOMBSTONES_PATH,
+      bytesToBase64(encoder.encode(payload)),
+      "sync: update deletion tombstones",
+      existingSha || undefined
+    );
+  }
+
+  async getRemoteFileSha(filePath) {
+    const { owner, repo, branch } = this.plugin.settings;
+    try {
+      const data = await this.req(
+        "GET",
+        `/repos/${owner}/${repo}/contents/${encodeGHPath(filePath)}?ref=${encodeURIComponent(branch)}`
+      );
+      return data && data.sha ? data.sha : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   async downloadPluginFile(fileName) {
@@ -1917,11 +1975,18 @@ module.exports = class MathlrzBlogPlugin extends Plugin {
 
   markOldForDelete(oldPath) {
     const entry = this.manifestMap[oldPath];
-    if (entry && entry.remoteSha) {
-      this.pendingDeletes[oldPath] = entry.remoteSha;
-      delete this.manifestMap[oldPath];
-      this.saveSync();
-    }
+    this.pendingDeletes[oldPath] = {
+      sha: (entry && entry.remoteSha) || "",
+      at: Date.now(),
+    };
+    if (entry) delete this.manifestMap[oldPath];
+    this.saveSync();
+  }
+
+  normalizePendingEntry(val) {
+    if (!val) return null;
+    if (typeof val === "string") return { sha: val, at: Date.now() };
+    return { sha: val.sha || "", at: val.at || Date.now() };
   }
 
   openCreateModal(allTags = []) {
@@ -1985,36 +2050,42 @@ module.exports = class MathlrzBlogPlugin extends Plugin {
 
   openDeleteModal(post) {
     const entry = this.manifestMap[post.path];
-    const hasRemote = Boolean(entry && entry.remoteSha);
-    new DeleteModal(this.app, post, hasRemote, Boolean(this.getToken()), async (delRemote) => {
+    const hasToken = Boolean(this.getToken());
+    const hasRemote = Boolean((entry && entry.remoteSha) || hasToken);
+    new DeleteModal(this.app, post, hasRemote, hasToken, async (delRemote) => {
       const oldPath = post.path;
       const oldSha = entry ? entry.remoteSha : null;
+      const deletedAt = Date.now();
       await this.app.fileManager.trashFile(post.file);
+      delete this.manifestMap[oldPath];
 
-      if (delRemote && oldSha) {
+      if (delRemote) {
         if (this.getToken()) {
           try {
-            await this.api.remove(oldPath, oldSha, `blog: delete ${post.title}`);
-            delete this.manifestMap[oldPath];
+            const remoteSha = oldSha || (await this.api.getRemoteFileSha(oldPath));
+            if (remoteSha) {
+              await this.api.remove(oldPath, remoteSha, `blog: delete ${post.title}`);
+            }
+            // 无论远程文件是否刚删成功，都写入跨端墓碑，确保另一端同步时不会把旧文件重新上传
+            const tb = await this.api.loadTombstones();
+            tb.deleted[oldPath] = { at: deletedAt, sha: remoteSha || "" };
+            await this.api.saveTombstones(tb.deleted, tb.sha);
             delete this.pendingDeletes[oldPath];
             this.saveSync();
-            new Notice("已删除（含 GitHub）");
+            new Notice("已删除并记录跨端同步（GitHub 及其他设备将同步删除）");
           } catch (_) {
-            this.pendingDeletes[oldPath] = oldSha;
-            delete this.manifestMap[oldPath];
+            this.pendingDeletes[oldPath] = { sha: oldSha || "", at: deletedAt };
             this.saveSync();
             new Notice("本地已删，远程将在下次同步删除");
           }
         } else {
-          this.pendingDeletes[oldPath] = oldSha;
-          delete this.manifestMap[oldPath];
+          this.pendingDeletes[oldPath] = { sha: oldSha || "", at: deletedAt };
           this.saveSync();
-          new Notice("本地已删，同步时将删除远程");
+          new Notice("本地已删，同步时将删除远程并通知其他设备");
         }
       } else {
-        delete this.manifestMap[oldPath];
         this.saveSync();
-        new Notice("已删除");
+        new Notice("仅删除本地文件");
       }
       await this.refreshViews();
     }).open();
@@ -2068,6 +2139,8 @@ module.exports = class MathlrzBlogPlugin extends Plugin {
     this.setViewsBusy(true, "推送中");
     try {
       const remote = await this.api.listRemote();
+      const tb = await this.api.loadTombstones();
+      let tbDirty = false;
       const raw = await this.app.vault.read(file);
       const { meta, body } = parseFrontMatter(raw);
       const title = meta.title || file.basename;
@@ -2082,6 +2155,7 @@ module.exports = class MathlrzBlogPlugin extends Plugin {
         if (img instanceof TFile && img.path.startsWith(`${this.settings.imagesFolder}/`)) {
           if (remote[img.path] !== (await this.fileSha(img))) {
             await this.uploadFile(img, remote[img.path], `blog: image ${img.name}`);
+            if (tb.deleted[img.path]) { delete tb.deleted[img.path]; tbDirty = true; }
             imgs++;
           }
         }
@@ -2093,14 +2167,25 @@ module.exports = class MathlrzBlogPlugin extends Plugin {
         new Notice(imgs ? `已上传 ${imgs} 张图片，文章本身已是最新` : `《${title}》已是最新`);
       } else {
         await this.uploadFile(file, remote[file.path], `blog: ${title}`);
+        if (tb.deleted[file.path]) { delete tb.deleted[file.path]; tbDirty = true; }
         new Notice(`已推送《${title}》${imgs ? `（含 ${imgs} 张图片）` : ""}`);
       }
 
-      for (const [delPath, delSha] of Object.entries({ ...this.pendingDeletes })) {
-        if (delPath !== file.path && remote[delPath]) {
-          await this.api.remove(delPath, remote[delPath] || delSha, `blog: remove ${delPath}`);
+      for (const [delPath, rawDel] of Object.entries({ ...this.pendingDeletes })) {
+        const del = this.normalizePendingEntry(rawDel);
+        if (delPath !== file.path) {
+          const targetSha = remote[delPath] || del.sha;
+          if (remote[delPath]) {
+            await this.api.remove(delPath, targetSha, `blog: remove ${delPath}`);
+          }
+          tb.deleted[delPath] = { at: del.at, sha: targetSha || "" };
+          tbDirty = true;
+          delete this.pendingDeletes[delPath];
         }
-        delete this.pendingDeletes[delPath];
+      }
+
+      if (tbDirty) {
+        await this.api.saveTombstones(tb.deleted, tb.sha);
       }
 
       this.settings.lastSyncTime = nowInfo().shortTime;
@@ -2140,25 +2225,45 @@ module.exports = class MathlrzBlogPlugin extends Plugin {
     let pulled = 0, pushed = 0, removed = 0;
     try {
       const remote = await this.api.listRemote();
+      const tb = await this.api.loadTombstones();
+      let tbDirty = false;
       const local = this.localFiles();
       const paths = Array.from(
-        new Set([...Object.keys(remote), ...Object.keys(local), ...Object.keys(this.pendingDeletes)])
+        new Set([
+          ...Object.keys(remote),
+          ...Object.keys(local),
+          ...Object.keys(this.pendingDeletes),
+          ...Object.keys(tb.deleted),
+        ])
       ).sort();
 
       for (const p of paths) {
         const lf = local[p] || null;
         const rSha = remote[p] || null;
         const prev = this.manifestMap[p] || null;
-        const delSha = this.pendingDeletes[p] || null;
+        const del = this.normalizePendingEntry(this.pendingDeletes[p]);
+        const tomb = tb.deleted[p] || null;
+        const tombAt = tomb ? (typeof tomb === "number" ? tomb : (tomb.at || 0)) : 0;
 
-        if (delSha && !lf) {
+        // 1. 本机待删除队列（包括离线删除、改名/发布留下的旧路径）
+        if (del && !lf) {
           if (rSha) {
             await this.api.remove(p, rSha, `blog: delete ${p}`);
             removed++;
           }
+          tb.deleted[p] = { at: del.at, sha: rSha || del.sha || "" };
+          tbDirty = true;
           delete this.pendingDeletes[p];
           delete this.manifestMap[p];
           this.saveSync();
+          continue;
+        }
+
+        // 2. 跨端墓碑：其他设备已删除该文件，且本地未在删除之后重新创建/修改 → 本地直接移入回收站，绝不复活上传
+        if (lf && !rSha && tomb && (lf.stat ? lf.stat.mtime <= tombAt + 2000 : true)) {
+          await this.app.fileManager.trashFile(lf);
+          delete this.manifestMap[p];
+          removed++;
           continue;
         }
 
@@ -2166,6 +2271,7 @@ module.exports = class MathlrzBlogPlugin extends Plugin {
           const lSha = await this.fileSha(lf);
           if (lSha === rSha) {
             this.manifestMap[p] = { remoteSha: rSha, localSha: lSha };
+            if (tomb) { delete tb.deleted[p]; tbDirty = true; }
             continue;
           }
           if (prev && prev.remoteSha === rSha) {
@@ -2198,14 +2304,28 @@ module.exports = class MathlrzBlogPlugin extends Plugin {
             }
           }
           await this.uploadFile(lf, undefined, `blog: add ${p}`);
+          if (tomb) { delete tb.deleted[p]; tbDirty = true; }
           pushed++;
           continue;
         }
 
         if (!lf && rSha) {
-          await this.downloadFile(p, rSha);
-          pulled++;
+          // 如果本地明确删过且远程尚未处理，不拉回；否则拉取远程最新（含草稿 _drafts/）
+          if (del) {
+            await this.api.remove(p, rSha, `blog: delete ${p}`);
+            tb.deleted[p] = { at: del.at, sha: rSha };
+            tbDirty = true;
+            delete this.pendingDeletes[p];
+            removed++;
+          } else {
+            await this.downloadFile(p, rSha);
+            pulled++;
+          }
         }
+      }
+
+      if (tbDirty) {
+        await this.api.saveTombstones(tb.deleted, tb.sha);
       }
 
       this.settings.lastSyncTime = nowInfo().shortTime;
