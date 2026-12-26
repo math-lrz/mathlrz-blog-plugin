@@ -1,6 +1,6 @@
 /* ============================================================
-   mathlrz-blog v3.2 · 纸本、墨色、朱印
-   与 math-lrz.github.io 视觉体系完全一致（桌面端 & iOS 防横滑加固）
+   mathlrz-blog v3.3 · 纸本、墨色、朱印
+   与 math-lrz.github.io 视觉体系完全一致（桌面端 & iOS 精修）
    ============================================================ */
 
 .workspace-leaf-content[data-type="mathlrz-blog-manager"] {
@@ -445,10 +445,10 @@
   height: 15px;
 }
 
-.mb-search-input {
+.workspace-leaf-content[data-type="mathlrz-blog-manager"] input.mb-search-input {
   width: 100%;
-  height: 36px;
-  padding: 0 32px 0 34px;
+  height: 38px;
+  padding: 0 36px 0 38px !important;
   border-radius: 7px;
   border: 1px solid var(--mb-line);
   background: var(--mb-bg);
@@ -458,11 +458,11 @@
   transition: border-color 0.2s var(--mb-ease), background 0.2s var(--mb-ease);
 }
 
-.mb-search-input::placeholder {
+.workspace-leaf-content[data-type="mathlrz-blog-manager"] input.mb-search-input::placeholder {
   color: var(--mb-muted);
 }
 
-.mb-search-input:focus {
+.workspace-leaf-content[data-type="mathlrz-blog-manager"] input.mb-search-input:focus {
   outline: none;
   border-color: var(--mb-seal);
   background: var(--mb-elev);
@@ -1128,7 +1128,7 @@
 
 @media (max-width: 640px) {
   .mb-shell {
-    padding: 16px 14px max(72px, calc(env(safe-area-inset-bottom, 0px) + 56px));
+    padding: 16px 14px max(116px, calc(env(safe-area-inset-bottom, 0px) + 92px));
     gap: 14px;
   }
   .mb-header {
@@ -1170,8 +1170,12 @@
     flex-direction: column;
     align-items: stretch;
   }
-  /* 防止 iOS 点击输入框时强制放大页面 */
-  .workspace-leaf-content[data-type="mathlrz-blog-manager"] .mb-search-input,
+  /* 防止 iOS 点击输入框强制放大，并确保放大镜不与占位文字重叠 */
+  .workspace-leaf-content[data-type="mathlrz-blog-manager"] input.mb-search-input {
+    font-size: 16px;
+    min-height: 40px;
+    padding: 0 36px 0 38px !important;
+  }
   .workspace-leaf-content[data-type="mathlrz-blog-manager"] .mb-sort-select,
   .modal .mb-field input,
   .modal .mb-field select,
@@ -1187,49 +1191,49 @@
   .mb-status-tabs {
     gap: 20px;
   }
-  /* 分类胶囊横向平滑滚动，锁定内部横向滚动防止带动整个页面左右拉扯 */
+  /* 分类胶囊完整换行显示，不再截断或需要左右滑动 */
   .mb-cat-pills {
-    flex-wrap: nowrap;
+    display: flex;
+    flex-wrap: wrap;
     width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
-    touch-action: pan-x;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    padding-bottom: 2px;
-  }
-  .mb-cat-pills::-webkit-scrollbar {
-    display: none;
+    gap: 6px;
+    overflow: visible;
   }
   .workspace-leaf-content[data-type="mathlrz-blog-manager"] .mb-pill {
-    flex-shrink: 0;
-    height: 32px;
-    padding: 0 12px;
-    font-size: 0.84em;
+    height: 29px;
+    padding: 0 9px;
+    font-size: 0.78em;
+    gap: 4px;
   }
   .mb-two-col {
     grid-template-columns: 1fr;
   }
   .mb-card {
-    padding: 14px 14px 12px 17px;
+    padding: 13px 12px 11px 15px;
   }
   .mb-card-title {
-    font-size: 1.1em;
+    font-size: 1.08em;
   }
   .mb-card-actions {
     width: 100%;
-    gap: 2px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 2px;
   }
   .mb-card-slug {
     display: none;
   }
+  /* 紧凑间距使「编辑/信息/转草稿/推送/链接/删除」一行排开不孤立换行 */
   .workspace-leaf-content[data-type="mathlrz-blog-manager"] .mb-act {
-    height: 34px;
-    padding: 0 9px;
-    font-size: 0.82em;
+    height: 32px;
+    padding: 0 5px;
+    font-size: 0.75em;
+    gap: 3px;
+  }
+  .workspace-leaf-content[data-type="mathlrz-blog-manager"] .mb-act svg {
+    width: 12px;
+    height: 12px;
   }
   .mb-footer {
     flex-direction: column;
@@ -1273,7 +1277,7 @@
 }
 
 .is-mobile .mb-shell {
-  padding-bottom: max(76px, calc(env(safe-area-inset-bottom, 0px) + 58px));
+  padding-bottom: max(116px, calc(env(safe-area-inset-bottom, 0px) + 92px));
 }
 
 .is-mobile .mb-footer .mb-text-link {

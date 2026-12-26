@@ -16,7 +16,7 @@ const {
 } = require("obsidian");
 
 const VIEW_TYPE_BLOG = "mathlrz-blog-manager";
-const PLUGIN_VERSION = "3.2.0";
+const PLUGIN_VERSION = "3.3.0";
 const PLUGIN_DIR = ".obsidian/plugins/mathlrz-blog";
 const PLUGIN_FILES = ["manifest.json", "main.js", "styles.css"];
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // iOS 内存保护阈值 20MB
@@ -1083,7 +1083,7 @@ class BlogView extends ItemView {
 
     this.catPillsEl.empty();
     const allBtn = this.catPillsEl.createEl("button", {
-      text: "全部分类",
+      text: "全部",
       cls: `mb-pill${this.catFilter === "all" ? " is-active" : ""}`,
     });
     allBtn.onclick = () => {
@@ -1286,7 +1286,11 @@ class BlogView extends ItemView {
     const calloutBtn = left.createEl("button", { cls: "mb-text-link" });
     const cIco = calloutBtn.createSpan();
     setIcon(cIco, "sparkles");
-    calloutBtn.createSpan({ text: "快捷键：Alt+N 新建 · Alt+P 推送 · Alt+S 同步 · Alt+T 定理块" });
+    calloutBtn.createSpan({
+      text: Platform.isMobile
+        ? "插入定义 / 定理 / 证明块"
+        : "快捷键：Alt+N 新建 · Alt+P 推送 · Alt+S 同步 · Alt+T 定理块",
+    });
     calloutBtn.onclick = () => this.plugin.openCalloutModal();
 
     const right = this.footerEl.createDiv({ cls: "mb-footer-links" });
