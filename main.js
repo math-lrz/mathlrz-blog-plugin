@@ -16,7 +16,7 @@ const {
 } = require("obsidian");
 
 const VIEW_TYPE_BLOG = "mathlrz-blog-manager";
-const PLUGIN_VERSION = "3.4.0";
+const PLUGIN_VERSION = "3.5.0";
 const PLUGIN_DIR = ".obsidian/plugins/mathlrz-blog";
 const TOMBSTONES_PATH = `${PLUGIN_DIR}/tombstones.json`;
 const TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 保留 90 天删除记录
@@ -28,6 +28,7 @@ const CATEGORIES = [
   { id: "math", name: "数学" },
   { id: "cs", name: "计算机" },
   { id: "notes", name: "随笔" },
+  { id: "mc", name: "MC" },
 ];
 
 const CALLOUT_BLOCKS = [

@@ -26,6 +26,7 @@
   --mb-math: #2f5c8a;
   --mb-cs: #2d7457;
   --mb-notes: #7b756a;
+  --mb-mc: #5a8a32;
   --mb-ok: #2d7457;
   --mb-warn: #a35e2d;
 
@@ -52,6 +53,7 @@
   --mb-math: #82a9d8;
   --mb-cs: #72b896;
   --mb-notes: #a39d90;
+  --mb-mc: #96c66a;
   --mb-ok: #72b896;
   --mb-warn: #d49563;
 
@@ -617,6 +619,7 @@
 .mb-pill[data-cat="math"] { --c: var(--mb-math); }
 .mb-pill[data-cat="cs"] { --c: var(--mb-cs); }
 .mb-pill[data-cat="notes"] { --c: var(--mb-notes); }
+.mb-pill[data-cat="mc"] { --c: var(--mb-mc); }
 
 .workspace-leaf-content[data-type="mathlrz-blog-manager"] .mb-active-tag {
   display: inline-flex;
@@ -677,6 +680,7 @@
 .mb-card[data-cat="math"] { --c: var(--mb-math); }
 .mb-card[data-cat="cs"] { --c: var(--mb-cs); }
 .mb-card[data-cat="notes"] { --c: var(--mb-notes); }
+.mb-card[data-cat="mc"] { --c: var(--mb-mc); }
 
 .mb-card-meta {
   display: flex;
