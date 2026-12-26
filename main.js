@@ -16,7 +16,7 @@ const {
 } = require("obsidian");
 
 const VIEW_TYPE_BLOG = "mathlrz-blog-manager";
-const PLUGIN_VERSION = "3.1.0";
+const PLUGIN_VERSION = "3.2.0";
 const PLUGIN_DIR = ".obsidian/plugins/mathlrz-blog";
 const PLUGIN_FILES = ["manifest.json", "main.js", "styles.css"];
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // iOS 内存保护阈值 20MB
@@ -1547,16 +1547,67 @@ module.exports = class MathlrzBlogPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.updateStatusBar()));
 
     this.app.workspace.onLayoutReady(async () => {
+      this.injectSidebarButtons();
       if (this.settings.openOnStartup) await this.openView();
       this.updateStatusBar();
       if (this.settings.autoSyncOnStartup && this.getToken()) {
         await this.syncAll({ silent: true });
       }
     });
+    this.registerEvent(this.app.workspace.on("layout-change", () => this.injectSidebarButtons()));
+  }
+
+  injectSidebarButtons() {
+    const explorers = this.app.workspace.getLeavesOfType("file-explorer");
+    for (const leaf of explorers) {
+      const rootEl = leaf && leaf.view && leaf.view.containerEl;
+      if (!rootEl) continue;
+
+      // 1) 在左侧文件栏顶部按钮栏放一个朱红羽毛图标按钮
+      const navBtns = rootEl.querySelector(".nav-buttons-container");
+      if (navBtns && !navBtns.querySelector(".mb-sidebar-nav-btn")) {
+        const iconBtn = navBtns.createDiv({
+          cls: "clickable-icon nav-action-button mb-sidebar-nav-btn",
+          attr: { "aria-label": "我的博客", title: "打开我的博客" },
+        });
+        setIcon(iconBtn, "feather");
+        iconBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.openView();
+        });
+      }
+
+      // 2) 在左侧文件栏文件列表最顶部放一个醒目的「我的博客」快捷按钮（手机端侧滑打开立刻就能点）
+      const filesContainer = rootEl.querySelector(".nav-files-container");
+      if (filesContainer && !filesContainer.querySelector(".mb-sidebar-entry")) {
+        const entryBtn = document.createElement("button");
+        entryBtn.type = "button";
+        entryBtn.className = "mb-sidebar-entry";
+        const seal = document.createElement("span");
+        seal.className = "mb-sidebar-seal";
+        seal.textContent = "写";
+        const label = document.createElement("span");
+        label.textContent = "我的博客 · 文章管理";
+        entryBtn.appendChild(seal);
+        entryBtn.appendChild(label);
+        entryBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.openView();
+        });
+        filesContainer.prepend(entryBtn);
+      }
+    }
+  }
+
+  removeSidebarButtons() {
+    document.querySelectorAll(".mb-sidebar-nav-btn, .mb-sidebar-entry").forEach((el) => el.remove());
   }
 
   onunload() {
     if (this.timer) clearTimeout(this.timer);
+    this.removeSidebarButtons();
   }
 
   key(name) {
@@ -1741,6 +1792,9 @@ module.exports = class MathlrzBlogPlugin extends Plugin {
       await leaf.setViewState({ type: VIEW_TYPE_BLOG, active: true });
     }
     workspace.revealLeaf(leaf);
+    if (Platform.isMobile && workspace.leftSplit && !workspace.leftSplit.collapsed) {
+      workspace.leftSplit.collapse();
+    }
     if (leaf.view && leaf.view.refresh) await leaf.view.refresh();
   }
 
